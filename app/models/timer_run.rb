@@ -8,11 +8,17 @@ class TimerRun < ApplicationRecord
     sleeping: "sleeping",
     nursing_left: "nursing_left",
     nursing_right: "nursing_right",
-    bottle: "bottle"
+    bottle: "bottle",
+    diaper: "diaper"
   }, validate: true
+
+  # Saved as a single moment (start == end, duration 0), never as a running timer.
+  INSTANT_RUN_TYPES = %w[bottle diaper].freeze
 
   scope :submitted, -> { where(submitted: true) }
   scope :active, -> { where(active: true) }
+  # Diaper changes happen during naps and nights, so they never count as overlaps.
+  scope :occupying_time, -> { where.not(run_type: "diaper") }
   # Runs that share time with [range_start, range_end]. Touching edges and
   # instant bottle feedings at a boundary don't count.
   scope :overlapping, lambda { |range_start, range_end|
@@ -30,7 +36,11 @@ class TimerRun < ApplicationRecord
   validate :end_time_must_be_after_start_time, if: -> { start_time.present? && end_time.present? }
   validate :paused_only_when_not_submitted
   # A baby can only sleep or feed at one time, so finished runs can't overlap.
-  validate :must_not_overlap_other_finished_runs, if: -> { submitted? && start_time.present? && end_time.present? }
+  validate :must_not_overlap_other_finished_runs, if: -> { submitted? && start_time.present? && end_time.present? && !diaper? }
+  # Moving the start of a timer that is still going: same rule, up to its end
+  # (paused) or now (running).
+  validate :running_start_must_not_overlap_finished_runs,
+           if: -> { !submitted? && persisted? && start_time.present? && will_save_change_to_start_time? && !diaper? }
   validate :metadata_must_be_hash
   validate :baby_must_belong_to_user
 
@@ -40,7 +50,11 @@ class TimerRun < ApplicationRecord
   before_save :clear_active_when_completed
 
   def bottle_submitted_on_create?
-    bottle? && submitted? && !persisted?
+    instant? && submitted? && !persisted?
+  end
+
+  def instant?
+    INSTANT_RUN_TYPES.include?(run_type)
   end
 
   # Short human description used in overlap errors, in the user's time zone.
@@ -54,6 +68,8 @@ class TimerRun < ApplicationRecord
     case run_type
     when "bottle"
       "a bottle feeding at #{start_label}"
+    when "diaper"
+      "a diaper change at #{start_label}"
     when "nursing_left", "nursing_right"
       "a nursing session from #{start_label} to #{end_label}"
     else
@@ -115,7 +131,7 @@ class TimerRun < ApplicationRecord
   end
 
   def end_time_must_be_after_start_time
-    return if bottle? && end_time == start_time
+    return if instant? && end_time == start_time
     return if end_time > start_time
 
     errors.add(:end_time, "must be after start time")
@@ -123,13 +139,24 @@ class TimerRun < ApplicationRecord
 
   # Overlaps are per baby: twins can nap at the same time.
   def must_not_overlap_other_finished_runs
+    add_overlap_error(first_finished_run_overlapping(start_time, end_time))
+  end
+
+  def running_start_must_not_overlap_finished_runs
+    add_overlap_error(first_finished_run_overlapping(start_time, end_time || Time.current))
+  end
+
+  def first_finished_run_overlapping(range_start, range_end)
     return unless user
 
     siblings = baby_id ? TimerRun.where(baby_id: baby_id) : user.timer_runs.where(baby_id: nil)
-    conflict = siblings.submitted.where.not(id: id)
-      .overlapping(start_time, end_time)
+    siblings.submitted.occupying_time.where.not(id: id)
+      .overlapping(range_start, range_end)
       .order(:start_time)
       .first
+  end
+
+  def add_overlap_error(conflict)
     return unless conflict
 
     errors.add(:base, "This overlaps #{conflict.overlap_description}. A baby can only sleep or feed at one time.")

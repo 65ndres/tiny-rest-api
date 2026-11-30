@@ -56,6 +56,12 @@ class Api::V1::TimerRunsController < ApplicationController
       return create_bottle_feeding(start_time, run_type)
     end
 
+    # A diaper is never a running timer (that would stop the one that's going).
+    if run_type == TimerRun.run_types[:diaper]
+      return render json: { error: "diaper changes must be saved with submitted: true" },
+                    status: :unprocessable_entity
+    end
+
     timer_run = current_user.timer_runs.build(
       baby: current_baby,
       start_time: start_time,
@@ -75,7 +81,9 @@ class Api::V1::TimerRunsController < ApplicationController
 
   # PATCH/PUT /api/v1/timer_runs/:id
   def update
-    if pause_resume_update?
+    if start_time_only_update?
+      update_running_start_time
+    elsif pause_resume_update?
       update_pause_state
     else
       submit_timer_run
@@ -94,8 +102,9 @@ class Api::V1::TimerRunsController < ApplicationController
 
   private
 
+  # Bottle feedings and diaper changes are saved in one request as a moment.
   def bottle_submitted_create?(run_type)
-    run_type == TimerRun.run_types[:bottle] && boolean_param(:submitted)
+    TimerRun::INSTANT_RUN_TYPES.include?(run_type) && boolean_param(:submitted)
   end
 
   def create_bottle_feeding(start_time, run_type)
@@ -132,6 +141,31 @@ class Api::V1::TimerRunsController < ApplicationController
     return {} if raw.blank?
 
     raw.respond_to?(:to_unsafe_h) ? raw.to_unsafe_h : raw.to_h
+  end
+
+  # Only start_time sent: move the start of a timer that is still going.
+  def start_time_only_update?
+    params.key?(:start_time) && %i[end_time duration paused submitted].none? { |key| params.key?(key) }
+  end
+
+  def update_running_start_time
+    if @timer_run.submitted?
+      return render json: { error: "Only a running timer's start can be changed on its own" },
+                    status: :unprocessable_entity
+    end
+
+    start_time = parse_time_param(params[:start_time])
+    unless start_time
+      return render json: { error: "start_time is invalid" }, status: :unprocessable_entity
+    end
+
+    @timer_run.start_time = start_time
+
+    if @timer_run.save
+      render json: { timer_run: serialize_timer_run(@timer_run) }, status: :ok
+    else
+      render json: { errors: @timer_run.errors.full_messages }, status: :unprocessable_entity
+    end
   end
 
   def pause_resume_update?

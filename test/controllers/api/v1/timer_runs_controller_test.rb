@@ -640,4 +640,255 @@ class Api::V1::TimerRunsControllerTest < ActionDispatch::IntegrationTest
     assert_response :unprocessable_entity
     assert_equal "invalid run_type", JSON.parse(response.body)["error"]
   end
+
+  # Editing the start of a timer that is still going (not saved yet).
+
+  test "update moves the start of a running timer and keeps it running" do
+    timer_run = @user1.timer_runs.create!(start_time: 30.minutes.ago, submitted: false, active: true)
+    new_start = 50.minutes.ago.iso8601
+
+    patch "/api/v1/timer_runs/#{timer_run.id}",
+          params: { start_time: new_start },
+          headers: auth_headers(@token1)
+
+    assert_response :success
+    updated = JSON.parse(response.body)["timer_run"]
+    assert_equal new_start, updated["start_time"]
+    assert_nil updated["end_time"]
+    assert_equal false, updated["submitted"]
+    assert_equal true, updated["active"]
+    assert_equal false, updated["paused"]
+    timer_run.reload
+    assert_in_delta 50.minutes.ago, timer_run.start_time, 5.seconds
+    assert timer_run.active?
+    assert_not timer_run.submitted?
+  end
+
+  test "update can move the start of a running timer later" do
+    timer_run = @user1.timer_runs.create!(start_time: 2.hours.ago, submitted: false, active: true)
+
+    patch "/api/v1/timer_runs/#{timer_run.id}",
+          params: { start_time: 10.minutes.ago.iso8601 },
+          headers: auth_headers(@token1)
+
+    assert_response :success
+    assert_in_delta 10.minutes.ago, timer_run.reload.start_time, 5.seconds
+  end
+
+  test "update moves the start of a paused timer and keeps its end" do
+    end_time = 10.minutes.ago
+    timer_run = @user1.timer_runs.create!(
+      start_time: 30.minutes.ago, end_time: end_time, submitted: false, active: true, paused: true
+    )
+
+    patch "/api/v1/timer_runs/#{timer_run.id}",
+          params: { start_time: 40.minutes.ago.iso8601 },
+          headers: auth_headers(@token1)
+
+    assert_response :success
+    timer_run.reload
+    assert_in_delta 40.minutes.ago, timer_run.start_time, 5.seconds
+    assert_in_delta end_time, timer_run.end_time, 1.second
+    assert timer_run.paused?
+  end
+
+  test "update rejects moving a running timer start into the future" do
+    timer_run = @user1.timer_runs.create!(start_time: 30.minutes.ago, submitted: false, active: true)
+
+    patch "/api/v1/timer_runs/#{timer_run.id}",
+          params: { start_time: 10.minutes.from_now.iso8601 },
+          headers: auth_headers(@token1)
+
+    assert_response :unprocessable_entity
+    assert_in_delta 30.minutes.ago, timer_run.reload.start_time, 5.seconds
+  end
+
+  test "update rejects moving a paused timer start after its end" do
+    timer_run = @user1.timer_runs.create!(
+      start_time: 30.minutes.ago, end_time: 20.minutes.ago, submitted: false, active: true, paused: true
+    )
+
+    patch "/api/v1/timer_runs/#{timer_run.id}",
+          params: { start_time: 15.minutes.ago.iso8601 },
+          headers: auth_headers(@token1)
+
+    assert_response :unprocessable_entity
+  end
+
+  test "update rejects moving a running timer start over a finished run" do
+    @user1.timer_runs.create!(
+      start_time: 3.hours.ago, end_time: 2.hours.ago, duration: 3_600_000, submitted: true
+    )
+    timer_run = @user1.timer_runs.create!(start_time: 30.minutes.ago, submitted: false, active: true)
+
+    patch "/api/v1/timer_runs/#{timer_run.id}",
+          params: { start_time: 150.minutes.ago.iso8601 },
+          headers: auth_headers(@token1)
+
+    assert_response :unprocessable_entity
+    assert_match(/This overlaps a sleep from/, JSON.parse(response.body)["errors"].first)
+    assert_in_delta 30.minutes.ago, timer_run.reload.start_time, 5.seconds
+  end
+
+  test "update allows a running timer to start right when a finished run ended" do
+    ended_at = 2.hours.ago.change(usec: 0)
+    @user1.timer_runs.create!(
+      start_time: 3.hours.ago, end_time: ended_at, duration: 3_600_000, submitted: true
+    )
+    timer_run = @user1.timer_runs.create!(start_time: 30.minutes.ago, submitted: false, active: true)
+
+    patch "/api/v1/timer_runs/#{timer_run.id}",
+          params: { start_time: ended_at.iso8601 },
+          headers: auth_headers(@token1)
+
+    assert_response :success
+  end
+
+  test "update ignores another baby's runs when moving a running timer start" do
+    twin = @user1.babies.create!(name: "Twin")
+    @user1.timer_runs.create!(
+      baby: twin, start_time: 3.hours.ago, end_time: 2.hours.ago, duration: 3_600_000, submitted: true
+    )
+    timer_run = @user1.timer_runs.create!(start_time: 30.minutes.ago, submitted: false, active: true)
+
+    patch "/api/v1/timer_runs/#{timer_run.id}",
+          params: { start_time: 150.minutes.ago.iso8601 },
+          headers: auth_headers(@token1)
+
+    assert_response :success
+  end
+
+  test "start-only update does not save a finished run's other fields" do
+    timer_run = @user1.timer_runs.create!(
+      start_time: 3.hours.ago, end_time: 2.hours.ago, duration: 3_600_000, submitted: true
+    )
+
+    patch "/api/v1/timer_runs/#{timer_run.id}",
+          params: { start_time: 150.minutes.ago.iso8601 },
+          headers: auth_headers(@token1)
+
+    assert_response :unprocessable_entity
+    assert_in_delta 3.hours.ago, timer_run.reload.start_time, 5.seconds
+  end
+
+  test "cannot move the start of another user's running timer" do
+    timer_run = @user2.timer_runs.create!(start_time: 30.minutes.ago, submitted: false, active: true)
+
+    patch "/api/v1/timer_runs/#{timer_run.id}",
+          params: { start_time: 50.minutes.ago.iso8601 },
+          headers: auth_headers(@token1)
+
+    assert_response :not_found
+    assert_in_delta 30.minutes.ago, timer_run.reload.start_time, 5.seconds
+  end
+
+  # Diaper changes
+
+  test "create diaper saves a moment with its details" do
+    at = 1.hour.ago.change(usec: 0).iso8601
+    details = { kind: "mixed", pee_size: "big", poo_size: "little", color: "yellow",
+                consistency: "runny", rash: true, notes: "after bath" }
+
+    assert_difference -> { @user1.timer_runs.count }, 1 do
+      post "/api/v1/timer_runs",
+           params: { start_time: at, run_type: "diaper", submitted: true, metadata: details },
+           headers: auth_headers(@token1), as: :json
+    end
+
+    assert_response :created
+    run = JSON.parse(response.body)["timer_run"]
+    assert_equal "diaper", run["run_type"]
+    assert_equal at, run["start_time"]
+    assert_equal at, run["end_time"]
+    assert_equal 0, run["duration"]
+    assert_equal true, run["submitted"]
+    assert_equal false, run["active"]
+    assert_equal "mixed", run["metadata"]["kind"]
+    assert_equal true, run["metadata"]["rash"]
+  end
+
+  test "create diaper does not stop a running nap timer" do
+    nap = @user1.timer_runs.create!(start_time: 30.minutes.ago, submitted: false, active: true)
+
+    post "/api/v1/timer_runs",
+         params: { start_time: 5.minutes.ago.iso8601, run_type: "diaper", submitted: true,
+                   metadata: { kind: "pee" } },
+         headers: auth_headers(@token1), as: :json
+
+    assert_response :created
+    nap.reload
+    assert nap.active?
+    assert_nil nap.end_time
+  end
+
+  test "create diaper must be submitted" do
+    nap = @user1.timer_runs.create!(start_time: 30.minutes.ago, submitted: false, active: true)
+
+    post "/api/v1/timer_runs",
+         params: { start_time: 5.minutes.ago.iso8601, run_type: "diaper" },
+         headers: auth_headers(@token1), as: :json
+
+    assert_response :unprocessable_entity
+    assert nap.reload.active?
+  end
+
+  test "a diaper change during a saved nap is allowed" do
+    @user1.timer_runs.create!(start_time: 3.hours.ago, end_time: 1.hour.ago, duration: 7_200_000, submitted: true)
+
+    post "/api/v1/timer_runs",
+         params: { start_time: 2.hours.ago.iso8601, run_type: "diaper", submitted: true,
+                   metadata: { kind: "pee" } },
+         headers: auth_headers(@token1), as: :json
+
+    assert_response :created
+  end
+
+  test "a nap can be saved over a diaper change" do
+    @user1.timer_runs.create!(start_time: 2.hours.ago, end_time: 2.hours.ago, duration: 0,
+                              run_type: "diaper", submitted: true, metadata: { "kind" => "poo" })
+    nap = @user1.timer_runs.create!(start_time: 3.hours.ago, submitted: false, active: true)
+
+    patch "/api/v1/timer_runs/#{nap.id}",
+          params: { end_time: 1.hour.ago.iso8601, duration: 7_200_000, submitted: true },
+          headers: auth_headers(@token1)
+
+    assert_response :success
+  end
+
+  test "a running nap's start can move over a diaper change" do
+    @user1.timer_runs.create!(start_time: 50.minutes.ago, end_time: 50.minutes.ago, duration: 0,
+                              run_type: "diaper", submitted: true, metadata: { "kind" => "pee" })
+    nap = @user1.timer_runs.create!(start_time: 30.minutes.ago, submitted: false, active: true)
+
+    patch "/api/v1/timer_runs/#{nap.id}",
+          params: { start_time: 70.minutes.ago.iso8601 },
+          headers: auth_headers(@token1)
+
+    assert_response :success
+  end
+
+  test "a diaper change's time can be edited" do
+    run = @user1.timer_runs.create!(start_time: 2.hours.ago, end_time: 2.hours.ago, duration: 0,
+                                    run_type: "diaper", submitted: true, metadata: { "kind" => "pee" })
+    moved = 90.minutes.ago.change(usec: 0)
+
+    patch "/api/v1/timer_runs/#{run.id}",
+          params: { start_time: moved.iso8601, end_time: moved.iso8601, duration: 0, submitted: true },
+          headers: auth_headers(@token1)
+
+    assert_response :success
+    assert_in_delta moved, run.reload.start_time, 1.second
+  end
+
+  test "index filters by diaper run_type" do
+    @user1.timer_runs.create!(start_time: 2.hours.ago, end_time: 2.hours.ago, duration: 0,
+                              run_type: "diaper", submitted: true, metadata: { "kind" => "pee" })
+    @user1.timer_runs.create!(start_time: 3.hours.ago, end_time: 1.hour.ago, duration: 7_200_000, submitted: true)
+
+    get "/api/v1/timer_runs", params: { run_type: "diaper" }, headers: auth_headers(@token1)
+
+    assert_response :success
+    types = JSON.parse(response.body)["timer_runs"].map { |r| r["run_type"] }
+    assert_equal [ "diaper" ], types
+  end
 end
