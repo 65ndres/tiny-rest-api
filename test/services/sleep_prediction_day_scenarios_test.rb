@@ -19,7 +19,7 @@ class SleepPredictionDayScenariosTest < ActiveSupport::TestCase
       username: "dayscenariosuser",
       first_name: "Day",
       last_name: "Parent",
-      baby_birthdate: TODAY - 20.days,
+      baby_birthdate: TODAY - (Baby::NEWBORN_MAX_AGE_DAYS + 1).days,
       daily_nap_count: 5,
       day_start_minutes: WAKE_MINUTES,
       day_end_minutes: DAY_END_MINUTES
@@ -59,9 +59,18 @@ class SleepPredictionDayScenariosTest < ActiveSupport::TestCase
     ).predict
   end
 
-  # 20-day-old newborn, 5 naps, 7:00 AM wake: 50 min wake window, 70 min naps,
+  # 1-month-old, 5 naps, 7:00 AM wake: 50 min wake window, 70 min naps,
   # so naps fall at 7:50, 9:50, 11:50, 1:50 and 3:50.
-  test "20-day-old newborn predictions through the day" do
+  test "a baby NEWBORN_MAX_AGE_DAYS days old or younger gets no nap times" do
+    @user.update!(baby_birthdate: TODAY - 20.days)
+
+    result = predict_at(at("07:40"), [ night_sleep ])
+
+    assert_equal "newborn", result[:status]
+    assert_nil result[:predicted_at]
+  end
+
+  test "1-month-old predictions through the day" do
     expected = [
       [ "07:40", 0, "next_nap", "07:50" ],
       [ "09:40", 1, "next_nap", "09:50" ],
@@ -79,7 +88,7 @@ class SleepPredictionDayScenariosTest < ActiveSupport::TestCase
 
       result = predict_at(at(clock), runs)
 
-      assert_equal 0, SleepPredictionService.baby_age_in_months(@user.baby_birthdate, TODAY)
+      assert_includes 0..1, SleepPredictionService.baby_age_in_months(@user.baby_birthdate, TODAY)
       assert_equal status, result[:status], "status at #{clock}"
       assert_equal naps_before, result[:naps_today], "naps_today at #{clock}"
       assert_equal 50, result[:wake_window_minutes], "wake window at #{clock}"
@@ -87,9 +96,9 @@ class SleepPredictionDayScenariosTest < ActiveSupport::TestCase
     end
   end
 
-  # Same newborn, but only the 7:00 AM wake-up is logged and no naps are
+  # Same baby, but only the 7:00 AM wake-up is logged and no naps are
   # taken. Missed naps move forward to the next slot on the 2-hour cycle.
-  test "20-day-old newborn with no naps taken moves to the next open slot" do
+  test "1-month-old with no naps taken moves to the next open slot" do
     expected = [
       [ "07:40", "next_nap", "07:50" ],
       [ "09:40", "next_nap", "09:50" ],
@@ -108,7 +117,7 @@ class SleepPredictionDayScenariosTest < ActiveSupport::TestCase
     end
   end
 
-  test "20-day-old newborn with nothing logged follows the day schedule" do
+  test "1-month-old with nothing logged follows the day schedule" do
     expected = [
       [ "07:40", "next_nap", "07:50" ],
       [ "09:40", "next_nap", "09:50" ],
@@ -170,7 +179,7 @@ class SleepPredictionDayScenariosTest < ActiveSupport::TestCase
     assert_equal at("07:50").iso8601, due_now[:predicted_at]
   end
 
-  test "20-day-old newborn on 6 naps still has a nap due at 5:50 PM" do
+  test "1-month-old on 6 naps still has a nap due at 5:50 PM" do
     @user.update!(daily_nap_count: 6)
     runs = [ night_sleep ] + 5.times.map { |index| nap(at("07:50") + (index * 120).minutes, 70) }
 
@@ -182,15 +191,18 @@ class SleepPredictionDayScenariosTest < ActiveSupport::TestCase
   end
 
   # One representative age (in months) per age group, with each nap-count
-  # variant that group supports.
+  # variant that group supports. Month 0 is always newborn age (no clock
+  # times), so the first group uses month 1.
   AGE_GROUP_CASES = SleepPredictionService::AGE_SCHEDULES.flat_map do |group|
-    group[:variants].map { |variant| [ group[:age], group[:age].first, variant ] }
+    age_months = group[:age].find(&:positive?)
+    group[:variants].map { |variant| [ group[:age], age_months, variant ] }
   end.freeze
 
   AGE_GROUP_CASES.each do |age_range, age_months, variant|
     test "full day for #{age_range} months on #{variant[:naps]} naps" do
       @user.update!(
-        baby_birthdate: TODAY << age_months,
+        # At least a day past newborn age (1 month back can be just 30 days).
+        baby_birthdate: [ TODAY << age_months, TODAY - (Baby::NEWBORN_MAX_AGE_DAYS + 1) ].min,
         daily_nap_count: variant[:naps]
       )
       assert_equal age_months, SleepPredictionService.baby_age_in_months(@user.baby_birthdate, TODAY)
