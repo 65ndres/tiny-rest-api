@@ -49,6 +49,38 @@ class SleepPredictionServiceTest < ActiveSupport::TestCase
     assert_nil result[:nap_length_minutes]
   end
 
+  test "returns newborn with no time while the baby is NEWBORN_MAX_AGE_DAYS days old or younger" do
+    now = Time.zone.parse("2026-07-08 10:00:00")
+    @user.update!(baby_birthdate: now.to_date - Baby::NEWBORN_MAX_AGE_DAYS)
+
+    result = predict_at(now)
+
+    assert_equal "newborn", result[:status]
+    assert_nil result[:predicted_at]
+    assert_nil result[:wake_window_minutes]
+  end
+
+  test "predicts a nap time once the baby is past the newborn age" do
+    now = Time.zone.parse("2026-07-08 10:00:00")
+    @user.update!(baby_birthdate: now.to_date - (Baby::NEWBORN_MAX_AGE_DAYS + 1))
+
+    result = predict_at(now)
+
+    assert_not_equal "newborn", result[:status]
+  end
+
+  test "a running sleep timer still shows for a newborn" do
+    now = Time.zone.parse("2026-07-08 10:00:00")
+    @user.update!(baby_birthdate: now.to_date - 3)
+    active = @user.timer_runs.create!(
+      start_time: now - 15.minutes, submitted: false, active: true, run_type: :sleeping
+    )
+
+    result = predict_at(now, active_run: active)
+
+    assert_equal "currently_napping", result[:status]
+  end
+
   test "schedule_for maps spreadsheet age and nap-count variants" do
     expected_variants = [
       [ 0, 4, 50, 70 ],

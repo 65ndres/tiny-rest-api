@@ -3,6 +3,9 @@
 class Baby < ApplicationRecord
   DEFAULT_NAME = "Baby"
   MAX_NAME_LENGTH = 40
+  # Babies this many days old or younger nap on demand, so the app shows a
+  # newborn message instead of a predicted nap time.
+  NEWBORN_MAX_AGE_DAYS = 30
 
   belongs_to :user
   has_many :timer_runs, dependent: :destroy
@@ -24,6 +27,19 @@ class Baby < ApplicationRecord
 
   def display_name
     name.presence || DEFAULT_NAME
+  end
+
+  # Age in whole days on `today`, or nil without a birthdate.
+  def age_in_days(today = Date.current)
+    return nil if birthdate.blank?
+
+    [ (today - birthdate).to_i, 0 ].max
+  end
+
+  # True through the day the baby turns NEWBORN_MAX_AGE_DAYS days old.
+  def newborn?(today = Date.current)
+    days = age_in_days(today)
+    !days.nil? && days <= NEWBORN_MAX_AGE_DAYS
   end
 
   def time_zone

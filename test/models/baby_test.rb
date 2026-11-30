@@ -101,4 +101,21 @@ class BabyTest < ActiveSupport::TestCase
                                        duration: 3_600_000, submitted: true)
     refute same_baby.valid?
   end
+
+  test "newborn? is true through NEWBORN_MAX_AGE_DAYS days old" do
+    today = Date.new(2026, 10, 20)
+    baby = Baby.new
+
+    refute baby.newborn?(today), "no birthdate is not a newborn"
+
+    baby.birthdate = today
+    assert baby.newborn?(today)
+
+    baby.birthdate = today - Baby::NEWBORN_MAX_AGE_DAYS
+    assert baby.newborn?(today)
+    assert_equal Baby::NEWBORN_MAX_AGE_DAYS, baby.age_in_days(today)
+
+    baby.birthdate = today - (Baby::NEWBORN_MAX_AGE_DAYS + 1)
+    refute baby.newborn?(today)
+  end
 end

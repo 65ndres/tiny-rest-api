@@ -11,6 +11,7 @@ class SleepPredictionService
     currently_sleeping
     bedtime
     needs_birthdate
+    newborn
   ].freeze
 
   # After bedtime + 2h and before wake − 2h, do not suggest a next sleep clock time.
@@ -116,6 +117,11 @@ class SleepPredictionService
     end
 
     naps_today = naps_completed_today
+
+    # Newborns nap on demand: no clock time to predict yet.
+    if @baby.newborn?(@today)
+      return newborn_result(nap_count: resolved_nap_count, naps_today: naps_today, schedule: schedule)
+    end
 
     if in_overnight_quiet_window?
       return bedtime_without_time_result(
@@ -466,6 +472,17 @@ class SleepPredictionService
       naps_today: 0,
       daily_nap_count: nap_count,
       active_sleep: nil
+    )
+  end
+
+  def newborn_result(nap_count:, naps_today:, schedule:)
+    build_result(
+      status: "newborn",
+      predicted_at: nil,
+      wake_window_minutes: nil,
+      nap_length_minutes: schedule[:nap_length_minutes],
+      naps_today: naps_today,
+      daily_nap_count: nap_count
     )
   end
 
