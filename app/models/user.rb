@@ -40,6 +40,41 @@ class User < ApplicationRecord
   has_many :subscriptions, dependent: :destroy
   has_one :active_subscription, -> { where(status: :active) }, class_name: "Subscription"
 
+  # Wrong guesses allowed at an emailed 6-digit code before it stops working.
+  MAX_CODE_ATTEMPTS = 5
+  CODE_COLUMNS = {
+    reset_password: %i[reset_password_token reset_password_sent_at reset_password_attempts],
+    email_verification: %i[email_verification_code email_verification_sent_at email_verification_attempts]
+  }.freeze
+
+  # Spends one guess at the emailed code of this kind, then checks it.
+  # The guess is counted in a single UPDATE before the check, so parallel
+  # requests can't squeeze in extra guesses. Once the guesses run out the
+  # code is erased and a new one has to be requested.
+  # Returns :ok, :wrong or :locked.
+  def check_code(kind, code, valid_for: 1.hour)
+    code_column, sent_column, attempts_column = CODE_COLUMNS.fetch(kind)
+
+    claimed = User.where(id: id)
+                  .where(User.arel_table[attempts_column].lt(MAX_CODE_ATTEMPTS))
+                  .update_counters(attempts_column => 1) == 1
+    reload
+    unless claimed
+      update_columns(code_column => nil, sent_column => nil)
+      return :locked
+    end
+
+    stored = self[code_column]
+    sent_at = self[sent_column]
+    if stored.present? && code.present? && sent_at.present? && sent_at > valid_for.ago &&
+       ActiveSupport::SecurityUtils.secure_compare(stored, code.to_s)
+      update_columns(attempts_column => 0)
+      :ok
+    else
+      :wrong
+    end
+  end
+
   def latest_subscription
     subscriptions.order(created_at: :desc).first
   end

@@ -1,6 +1,12 @@
 module Admin
   class SessionsController < BaseController
+    include IpRateLimited
+
     skip_before_action :authenticate_support_user!, only: %i[new create]
+    limit_per_ip :create, to: 10, within: 3.minutes do
+      flash.now[:alert] = TOO_MANY_REQUESTS
+      render :new, status: :too_many_requests
+    end
 
     def new
       redirect_to admin_root_path if current_support_user
