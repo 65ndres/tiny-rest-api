@@ -2,6 +2,12 @@ class Api::V1::AuthController < ApplicationController
   include Devise::Controllers::Helpers
   require "sendgrid-ruby"
   include SendGrid
+  include IpRateLimited
+
+  limit_per_ip :login, to: 10, within: 3.minutes
+  limit_per_ip :signup, to: 10, within: 1.hour
+  limit_per_ip :verify_signup, to: 10, within: 10.minutes
+  limit_per_ip :resend_signup_code, to: 5, within: 1.hour
 
   # Skip authentication for public actions
   skip_before_action :authenticate_user!, only: [
@@ -97,7 +103,11 @@ class Api::V1::AuthController < ApplicationController
       return render json: { token: token, user: user_auth_payload(user) }, status: :ok
     end
 
-    unless verification_code_valid?(user, code)
+    # Each check spends one of the code's few guesses (see User#check_code).
+    case user.check_code(:email_verification, code)
+    when :locked
+      return render json: { error: "Too many wrong tries. Request a new code." }, status: :too_many_requests
+    when :wrong
       return render json: { error: "Invalid or expired code" }, status: :unauthorized
     end
 
@@ -211,17 +221,12 @@ class Api::V1::AuthController < ApplicationController
     rand(100000..999999).to_s
   end
 
-  def verification_code_valid?(user, code)
-    user.email_verification_code == code &&
-      user.email_verification_sent_at.present? &&
-      user.email_verification_sent_at > 1.hour.ago
-  end
-
   def issue_verification_code!(user)
     code = generate_verification_code
     user.update!(
       email_verification_code: code,
-      email_verification_sent_at: Time.current
+      email_verification_sent_at: Time.current,
+      email_verification_attempts: 0
     )
     send_verification_code_email(user, code)
   end

@@ -1,6 +1,11 @@
 class Api::V1::PasswordsController < ApplicationController
   require "sendgrid-ruby"
   include SendGrid
+  include IpRateLimited
+
+  limit_per_ip :create, to: 5, within: 1.hour        # emails a code
+  limit_per_ip :verify_code, to: 10, within: 10.minutes
+  limit_per_ip :update, to: 10, within: 10.minutes
 
   skip_before_action :authenticate_user!
 
@@ -21,7 +26,8 @@ class Api::V1::PasswordsController < ApplicationController
       # Store code in reset_password_token (Devise field) and timestamp
       user.update(
         reset_password_token: code,
-        reset_password_sent_at: Time.now
+        reset_password_sent_at: Time.now,
+        reset_password_attempts: 0
       )
 
       # Send email with code using SendGrid
@@ -53,14 +59,15 @@ class Api::V1::PasswordsController < ApplicationController
       return render json: { error: "Invalid email or code" }, status: :unauthorized
     end
 
-    # Check if code matches and is not expired (1 hour)
-    if user.reset_password_token == code &&
-       user.reset_password_sent_at &&
-       user.reset_password_sent_at > 1.hour.ago
+    # Each check spends one of the code's few guesses (see User#check_code).
+    case user.check_code(:reset_password, code)
+    when :ok
       render json: {
         message: "Code verified successfully",
         reset_token: user.reset_password_token # Return token for password reset
       }, status: :ok
+    when :locked
+      render_too_many_code_attempts
     else
       render json: { error: "Invalid or expired code" }, status: :unauthorized
     end
@@ -91,10 +98,11 @@ class Api::V1::PasswordsController < ApplicationController
       return render json: { error: "Invalid email or code" }, status: :unauthorized
     end
 
-    # Verify code again before resetting
-    unless user.reset_password_token == code &&
-           user.reset_password_sent_at &&
-           user.reset_password_sent_at > 1.hour.ago
+    # Verify code again before resetting; this spends a guess too.
+    case user.check_code(:reset_password, code)
+    when :locked
+      return render_too_many_code_attempts
+    when :wrong
       return render json: { error: "Invalid or expired code" }, status: :unauthorized
     end
 
@@ -104,7 +112,7 @@ class Api::V1::PasswordsController < ApplicationController
 
     if user.save
       # Clear the reset token
-      user.update(reset_password_token: nil, reset_password_sent_at: nil)
+      user.update(reset_password_token: nil, reset_password_sent_at: nil, reset_password_attempts: 0)
 
       render json: {
         message: "Password has been reset successfully"
@@ -117,6 +125,10 @@ class Api::V1::PasswordsController < ApplicationController
   end
 
   private
+
+  def render_too_many_code_attempts
+    render json: { error: "Too many wrong tries. Request a new code." }, status: :too_many_requests
+  end
 
   def generate_reset_code
     # Generate a 6-digit code

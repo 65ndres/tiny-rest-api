@@ -11,6 +11,9 @@ module ActiveSupport
     # Setup all fixtures in test/fixtures/*.yml for all tests in alphabetical order.
     fixtures :all
 
+    # Every test starts with fresh per-IP counts (all requests come from 127.0.0.1).
+    setup { IpRateLimited::STORE.clear }
+
     # Add more helper methods to be used by all tests here...
   end
 end
