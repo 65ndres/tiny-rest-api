@@ -2101,6 +2101,43 @@ input, select, textarea {
 		border-bottom-color: var(--moon-gold);
 	}
 
+	/* App Store button with a QR code beside it. The code is only for people on
+	   a computer; on phones and tablets the button is enough. */
+	.app-download {
+		align-items: center;
+	}
+
+	.app-qr {
+		display: flex;
+		align-items: center;
+		gap: 1rem;
+		color: var(--mist-gray);
+		line-height: 1.4;
+		text-align: left;
+	}
+
+		.app-qr img {
+			display: block;
+			width: 112px;
+			height: 112px;
+			border-radius: 12px;
+		}
+
+	/* Not enough room for both side by side in the intro column */
+	@media screen and (max-width: 1280px) {
+		.app-hero-actions.app-download {
+			flex-direction: column;
+			align-items: flex-start;
+			gap: 1.25rem;
+		}
+	}
+
+	@media screen and (max-width: 980px), (hover: none) and (pointer: coarse) {
+		ul.actions li.app-qr {
+			display: none;
+		}
+	}
+
 	/* Feature rows with app screenshots */
 	.app-feature-row {
 		display: grid;
