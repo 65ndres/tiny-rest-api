@@ -2159,6 +2159,10 @@ input, select, textarea {
 		}
 
 		.app-feature-row .app-hero-eyebrow {
+			align-self: flex-start;
+			width: fit-content;
+			padding-bottom: 0.35rem;
+			border-bottom: 2px solid var(--moon-gold);
 			color: var(--moon-gold);
 		}
 
