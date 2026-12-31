@@ -1370,10 +1370,10 @@ input, select, textarea {
 		-webkit-transform: none;
 		-ms-transform: none;
 		transform: none;
-		background-image: url("../../images/stars.webp"), url("../../images/stars-sides.webp"), url("../../images/paper.webp");
-		background-position: center top, center 300px, center top;
-		background-size: 1600px auto, 1600px auto, 1408px auto;
-		background-repeat: repeat-x, repeat, repeat;
+		background-image: url("../../images/stars.webp"), url("../../images/paper.webp");
+		background-position: center top;
+		background-size: 1600px auto, 1408px auto;
+		background-repeat: repeat;
 	}
 
 	@media screen and (max-width: 980px) {
@@ -1950,7 +1950,7 @@ input, select, textarea {
 		max-width: 1280px;
 		display: flex;
 		flex-direction: column;
-		gap: 1.75rem;
+		gap: 6rem;
 		margin-top: 2rem;
 	}
 
@@ -2101,20 +2101,6 @@ input, select, textarea {
 		border-bottom-color: var(--moon-gold);
 	}
 
-	/* Stars inside the boxes: along the top and bottom edges and around the
-	   phones, so they never sit behind text. */
-	.app-card,
-	.app-feature-row {
-		background-image: url("../../images/stars-edge.webp"), url("../../images/stars-edge.webp");
-		background-position: 40px 2px, -380px calc(100% - 2px);
-		background-size: 900px auto;
-		background-repeat: repeat-x;
-	}
-
-	.app-feature-media {
-		background: url("../../images/stars-phone.webp") center / min(100%, 560px) auto no-repeat space;
-	}
-
 	/* Feature rows with app screenshots */
 	.app-feature-row {
 		display: grid;
@@ -2203,8 +2189,12 @@ input, select, textarea {
 		}
 
 		.app-content {
-			gap: 1.25rem;
+			gap: 3.5rem;
 			margin-top: 1.5rem;
+		}
+
+		#bg:after {
+			background-size: 900px auto, 1408px auto;
 		}
 
 		.app-card {
