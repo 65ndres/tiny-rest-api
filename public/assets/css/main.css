@@ -3,7 +3,6 @@
 /* Tiny Rest "Night Glass" colors. Same values as tiny-rest-ui/app/constants/screenLayout.ts. */
 :root {
 	--night-navy: #0a2b4d;
-	--sky-navy: #183959;
 	--moon-gold: #d0b383;
 	--cloud-text: #f4effa;
 	--mist-gray: #c8ccd4;
@@ -105,7 +104,7 @@ input, select, textarea {
 	}
 
 	body {
-		background: var(--sky-navy);
+		background: var(--night-navy);
 	}
 
 		body.is-preload *, body.is-preload *:before, body.is-preload *:after {
@@ -452,7 +451,7 @@ input, select, textarea {
 
 		select option {
 			color: #ffffff;
-			background: var(--sky-navy);
+			background: var(--night-navy);
 		}
 
 		select:focus::-ms-value {
@@ -1343,7 +1342,7 @@ input, select, textarea {
 		white-space: nowrap;
 	}
 
-	/* Background: the app's paper night sky. It is as tall as the page, so the
+	/* Background: plain Night Navy with the app's stars and clouds. It is as tall as the page, so the
 	   clouds stay at the bottom and never sit behind body text. */
 	body {
 		position: relative;
@@ -1353,7 +1352,7 @@ input, select, textarea {
 		position: absolute;
 		height: 100%;
 		overflow: hidden;
-		background: linear-gradient(to bottom, #1e3f5e 0, #143557 60rem);
+		background: var(--night-navy);
 	}
 
 	#bg:before,
@@ -1370,10 +1369,10 @@ input, select, textarea {
 		-webkit-transform: none;
 		-ms-transform: none;
 		transform: none;
-		background-image: url("../../images/stars.webp"), url("../../images/paper.webp");
-		background-position: center top, center top;
-		background-size: 1600px auto, 1408px auto;
-		background-repeat: repeat-x, repeat;
+		background-image: url("../../images/stars.webp");
+		background-position: center top;
+		background-size: 1600px auto;
+		background-repeat: repeat-x;
 	}
 
 	@media screen and (max-width: 980px) {
@@ -1959,6 +1958,7 @@ input, select, textarea {
 
 	.app-card {
 		background: var(--glass);
+		border: 1px solid var(--moon-gold);
 		border-radius: 15px;
 		padding: 2.25rem 2.5rem;
 		backdrop-filter: blur(20px);
@@ -2108,6 +2108,7 @@ input, select, textarea {
 		gap: 4rem;
 		padding: 3rem;
 		background: var(--glass);
+		border: 1px solid var(--moon-gold);
 		border-radius: 15px;
 	}
 
