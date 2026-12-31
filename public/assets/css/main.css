@@ -3,10 +3,11 @@
 /* Tiny Rest "Night Glass" colors. Same values as tiny-rest-ui/app/constants/screenLayout.ts. */
 :root {
 	--night-navy: #0a2b4d;
+	--sky-navy: #183959;
 	--moon-gold: #d0b383;
 	--cloud-text: #f4effa;
 	--mist-gray: #c8ccd4;
-	--glass: rgba(6, 28, 52, 0.8); /* darker than the page, so boxes stand out without a border */
+	--glass: rgba(10, 43, 77, 0.78);
 	--outline: rgba(255, 255, 255, 0.3);
 }
 
@@ -104,7 +105,7 @@ input, select, textarea {
 	}
 
 	body {
-		background: var(--night-navy);
+		background: var(--sky-navy);
 	}
 
 		body.is-preload *, body.is-preload *:before, body.is-preload *:after {
@@ -451,7 +452,7 @@ input, select, textarea {
 
 		select option {
 			color: #ffffff;
-			background: var(--night-navy);
+			background: var(--sky-navy);
 		}
 
 		select:focus::-ms-value {
@@ -1342,7 +1343,7 @@ input, select, textarea {
 		white-space: nowrap;
 	}
 
-	/* Background: plain Night Navy with the app's stars and clouds. It is as tall as the page, so the
+	/* Background: the app's paper night sky. It is as tall as the page, so the
 	   clouds stay at the bottom and never sit behind body text. */
 	body {
 		position: relative;
@@ -1352,7 +1353,7 @@ input, select, textarea {
 		position: absolute;
 		height: 100%;
 		overflow: hidden;
-		background: var(--night-navy);
+		background: linear-gradient(to bottom, #1e3f5e 0, #143557 60rem);
 	}
 
 	#bg:before,
@@ -1369,10 +1370,10 @@ input, select, textarea {
 		-webkit-transform: none;
 		-ms-transform: none;
 		transform: none;
-		background-image: url("../../images/stars.webp");
-		background-position: center top;
-		background-size: 1600px auto;
-		background-repeat: repeat-x;
+		background-image: url("../../images/stars.webp"), url("../../images/stars-sides.webp"), url("../../images/paper.webp");
+		background-position: center top, center 300px, center top;
+		background-size: 1600px auto, 1600px auto, 1408px auto;
+		background-repeat: repeat-x, repeat, repeat;
 	}
 
 	@media screen and (max-width: 980px) {
@@ -2100,6 +2101,20 @@ input, select, textarea {
 		border-bottom-color: var(--moon-gold);
 	}
 
+	/* Stars inside the boxes: along the top and bottom edges and around the
+	   phones, so they never sit behind text. */
+	.app-card,
+	.app-feature-row {
+		background-image: url("../../images/stars-edge.webp"), url("../../images/stars-edge.webp");
+		background-position: 40px 2px, -380px calc(100% - 2px);
+		background-size: 900px auto;
+		background-repeat: repeat-x;
+	}
+
+	.app-feature-media {
+		background: url("../../images/stars-phone.webp") center / min(100%, 560px) auto no-repeat space;
+	}
+
 	/* Feature rows with app screenshots */
 	.app-feature-row {
 		display: grid;
@@ -2107,7 +2122,7 @@ input, select, textarea {
 		align-items: center;
 		gap: 4rem;
 		padding: 3rem;
-		background: var(--glass);
+		background-color: var(--glass);
 		border-radius: 15px;
 	}
 
