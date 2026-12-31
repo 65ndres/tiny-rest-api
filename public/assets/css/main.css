@@ -1925,8 +1925,9 @@ input, select, textarea {
 /* Tiny Rest content sections */
 
 	.app-logo {
-		width: 3rem;
-		height: 3rem;
+		width: 300px;
+		max-width: 70vw;
+		height: auto;
 	}
 
 	.app-hero-eyebrow {
