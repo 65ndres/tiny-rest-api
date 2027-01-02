@@ -1,13 +1,14 @@
 @import url(fontawesome-all.min.css);
 
-/* Tiny Rest "Night Glass" colors. Same values as tiny-rest-ui/app/constants/screenLayout.ts. */
+/* Tiny Rest "Night Glass" colors. Same values as tiny-rest-ui/app/constants/screenLayout.ts,
+   except --glass, which is deeper here to stand out on the page's darker sky. */
 :root {
 	--night-navy: #0a2b4d;
 	--sky-navy: #183959;
 	--moon-gold: #d0b383;
 	--cloud-text: #f4effa;
 	--mist-gray: #c8ccd4;
-	--glass: rgba(10, 43, 77, 0.78);
+	--glass: rgba(6, 26, 48, 0.78);
 	--outline: rgba(255, 255, 255, 0.3);
 }
 
@@ -1353,7 +1354,7 @@ input, select, textarea {
 		position: absolute;
 		height: 100%;
 		overflow: hidden;
-		background: linear-gradient(to bottom, #1e3f5e 0, #143557 60rem);
+		background: linear-gradient(to bottom, #16314d 0, #0e2844 60rem);
 	}
 
 	#bg:before,
@@ -2138,15 +2139,28 @@ input, select, textarea {
 		}
 	}
 
+	/* The home page features have no box behind them, so its stars stay in the
+	   margins and around the phones instead of behind the text. */
+	body.is-home #bg:after {
+		background-image: url("../../images/stars-home-top.webp"), url("../../images/stars-home-sides.webp"), url("../../images/paper.webp");
+		background-position: center top, center 900px, center top;
+		background-size: 1600px auto, 1600px auto, 1408px auto;
+		background-repeat: repeat-x, repeat, repeat;
+	}
+
+	/* Phones float above the page */
+	.app-hero-phones img,
+	.app-feature-media img {
+		filter: drop-shadow(0 30px 40px rgba(0, 0, 0, 0.45));
+	}
+
 	/* Feature rows with app screenshots */
 	.app-feature-row {
 		display: grid;
 		grid-template-columns: 1fr 1fr;
 		align-items: center;
 		gap: 4rem;
-		padding: 3rem;
-		background-color: var(--glass);
-		border-radius: 15px;
+		padding: 1.5rem 3rem;
 	}
 
 		.app-feature-row.reverse .app-feature-media {
@@ -2170,6 +2184,35 @@ input, select, textarea {
 		display: flex;
 		justify-content: center;
 		gap: 1rem;
+		position: relative;
+		isolation: isolate;
+	}
+
+		.app-feature-media:before {
+			content: '';
+			position: absolute;
+			inset: -2rem 0;
+			z-index: -1;
+			background: url("../../images/stars-phone.webp") center / min(100%, 560px) auto no-repeat;
+		}
+
+		.app-feature-row.reverse .app-feature-media:before {
+			transform: scaleX(-1);
+		}
+
+	/* Less room beside the phones: place single stars where none can end up
+	   half hidden behind a phone. */
+	@media screen and (max-width: 1280px) {
+		.app-feature-media:before {
+			inset: -2.5rem 0 0 0;
+			background-image: url("../../images/star-bullet.png"), url("../../images/star-bullet.png"), url("../../images/star-bullet.png"), url("../../images/star-bullet.png");
+			background-position: 14% 0, 84% 0.75rem, 3% 48%, 97% 72%;
+			background-size: 17px auto, 13px auto, 14px auto, 18px auto;
+		}
+
+		.app-feature-media.pair:before {
+			background-image: url("../../images/star-bullet.png"), url("../../images/star-bullet.png");
+		}
 	}
 
 		.app-feature-media img {
@@ -2207,7 +2250,7 @@ input, select, textarea {
 		.app-feature-row {
 			grid-template-columns: 1fr;
 			gap: 2rem;
-			padding: 2rem 1.5rem;
+			padding: 1rem 0.5rem;
 		}
 
 			.app-feature-row.reverse .app-feature-media {
@@ -2236,6 +2279,10 @@ input, select, textarea {
 
 		#bg:after {
 			background-size: 900px auto, 1408px auto;
+		}
+
+		body.is-home #bg:after {
+			background-size: 900px auto, 1600px auto, 1408px auto;
 		}
 
 		.app-card {
